@@ -1,0 +1,12 @@
+{
+  "name": "nordtranslate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local English-to-Swedish PDF translation app",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

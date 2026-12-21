@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NordTrans — English to Swedish PDF Translator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- PDF.js for client-side PDF parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- jsPDF for client-side PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        nord: {
+                            bg: '#F8FAFC',
+                            navy: '#0F172A',
+                            blue: '#006AA7',
+                            blueHover: '#005689',
+                            yellow: '#FECC02',
+                            slate: '#64748B',
+                            border: '#E2E8F0',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #F8FAFC;
+            color: #0F172A;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* Subtle custom scrollbar for textareas */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #F1F5F9;
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+        .dropzone-active {
+            border-color: #006AA7 !important;
+            background-color: #F0F7FC !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-nord-border sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <!-- Minimalist Nordic Logo Mark -->
+                <div class="w-9 h-9 rounded-lg bg-nord-blue flex items-center justify-center relative overflow-hidden shadow-sm">
+                    <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 bg-nord-yellow"></div>
+                    <div class="absolute inset-y-0 left-1/3 -translate-x-1/2 w-1.5 bg-nord-yellow"></div>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-nord-navy leading-none">NordTrans</h1>
+                    <p class="text-xs text-nord-slate mt-0.5 hidden sm:block">English to Swedish PDF Translator</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-nord-navy border border-slate-200">
+                    <span class="w-2 h-2 rounded-full bg-nord-blue"></span>
+                    EN → SV
+                    <span class="w-2 h-2 rounded-full bg-nord-yellow"></span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+        <!-- Toast / Error Alert Banner -->
+        <div id="alertBanner" class="hidden rounded-xl border p-4 flex items-start gap-3 transition-all duration-200" role="alert">
+            <i id="alertIcon" data-lucide="alert-circle" class="w-5 h-5 mt-0.5 flex-shrink-0"></i>
+            <div class="flex-1 text-sm">
+                <p id="alertTitle" class="font-semibold"></p>
+                <p id="alertMessage" class="mt-0.5 opacity-90"></p>
+            </div>
+            <button onclick="hideAlert()" class="p-1 rounded-lg hover:bg-black/5 transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Top Section: Upload & Options Grid -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- PDF Dropzone Card -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-nord-border p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-sm font-semibold text-nord-navy flex items-center gap-2">
+                        <i data-lucide="file-up" class="w-4 h-4 text-nord-blue"></i>
+                        Upload PDF Document
+                    </h2>
+                    <button id="loadSampleBtn" type="button" class="text-xs font-medium text-nord-blue hover:text-nord-blueHover flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-blue-50 transition">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        Load Sample Document
+                    </button>
+                </div>
+
+                <!-- Dropzone Area -->
+                <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-xl p-6 sm:p-8 text-center cursor-pointer hover:border-nord-blue hover:bg-slate-50/70 transition relative">
+                    <input id="fileInput" type="file" accept=".pdf,application/pdf" class="hidden">
+                    <div id="dropzoneContent" class="flex flex-col items-center">
+                        <div class="w-12 h-12 rounded-full bg-blue-50 text-nord-blue flex items-center justify-center mb-3">
+                            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-medium text-nord-navy">
+                            Drag & drop your PDF here, or <span class="text-nord-blue underline">browse</span>
+                        </p>
+                        <p class="text-xs text-nord-slate mt-1">Supports standard text-based PDFs (.pdf)</p>
+                    </div>
+
+                    <!-- Uploaded File Info State (Hidden by default) -->
+                    <div id="fileInfo" class="hidden flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-4 text-left">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center flex-shrink-0">
+                                <i data-lucide="file-text" class="w-5 h-5"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p id="fileName" class="text-sm font-semibold text-nord-navy truncate">document.pdf</p>
+                                <p id="fileMeta" class="text-xs text-nord-slate mt-0.5">0 KB • 0 pages</p>
+                            </div>
+                        </div>
+                        <button id="removeFileBtn" type="button" class="ml-3 p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Remove file">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Privacy Note -->
+                <div class="mt-4 flex items-center gap-2 text-xs text-nord-slate">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 flex-shrink-0"></i>
+                    <span>Files are parsed locally in your browser. Only extracted text is sent for translation.</span>
+                </div>
+            </div>
+
+            <!-- Translation Options Card -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-nord-border p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div class="space-y-4">
+                    <h2 class="text-sm font-semibold text-nord-navy flex items-center gap-2">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-nord-blue"></i>
+                        Translation Options
+                    </h2>
+
+                    <!-- Tone Selector -->
+                    <div>
+                        <label for="toneSelect" class="block text-xs font-medium text-nord-slate mb-1.5">Tone & Style</label>
+                        <select id="toneSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-nord-navy focus:outline-none focus:ring-2 focus:ring-nord-blue/20 focus:border-nord-blue transition">
+                            <option value="standard">Standard (Clear & Natural Swedish)</option>
+                            <option value="formal">Formal (Business / Myndighetssvenska)</option>
+                            <option value="casual">Casual (Friendly & Conversational)</option>
+                        </select>
+                    </div>
+
+                    <!-- Page Range Option -->
+                    <div>
+                        <label class="block text-xs font-medium text-nord-slate mb-1.5">Page Range (for PDF uploads)</label>
+                        <div class="flex items-center gap-3">
+                            <label class="inline-flex items-center gap-2 text-sm text-nord-navy cursor-pointer">
+                                <input type="radio" name="pageMode" value="all" checked class="text-nord-blue focus:ring-nord-blue">
+                                <span>All pages</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 text-sm text-nord-navy cursor-pointer">
+                                <input type="radio" name="pageMode" value="range" class="text-nord-blue focus:ring-nord-blue">
+                                <span>Range</span>
+                            </label>
+                            <input id="pageRangeInput" type="text" placeholder="e.g. 1-2" disabled class="flex-1 min-w-0 rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm text-nord-navy focus:outline-none focus:ring-2 focus:ring-nord-blue/20 focus:border-nord-blue disabled:opacity-60 transition">
+                        </div>
+                    </div>
+
+                    <!-- Preserve Paragraph Structure Toggle -->
+                    <div class="flex items-center justify-between pt-1">
+                        <div>
+                            <p class="text-sm font-medium text-nord-navy">Preserve paragraph structure</p>
+                            <p class="text-xs text-nord-slate">Keep original line breaks and spacing</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input id="preserveStructure" type="checkbox" checked class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-nord-blue/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-nord-blue"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Primary Translate Action -->
+                <button id="translateBtn" type="button" class="mt-6 w-full bg-nord-blue hover:bg-nord-blueHover text-white font-semibold py-3 px-4 rounded-xl shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-60 disabled:cursor-not-allowed">
+                    <i id="translateIcon" data-lucide="languages" class="w-5 h-5"></i>
+                    <span id="translateBtnText">Translate to Swedish</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Side-by-Side Editor / Preview Section -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Left Pane: Original English -->
+            <div class="bg-white rounded-2xl border border-nord-border shadow-sm flex flex-col overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-nord-border bg-slate-50/70 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200 text-nord-navy">EN</span>
+                        <h3 class="text-sm font-semibold text-nord-navy">Original (English)</h3>
+                    </div>
+                    <button id="clearSourceBtn" type="button" class="text-xs text-nord-slate hover:text-nord-navy transition">Clear</button>
+                </div>
+                <textarea id="sourceText" rows="16" placeholder="Upload a PDF above, click 'Load Sample Document', or paste English text directly here..." class="w-full flex-1 p-5 text-sm leading-relaxed text-nord-navy resize-none focus:outline-none"></textarea>
+                <div class="px-5 py-2.5 border-t border-nord-border bg-slate-50/50 flex items-center justify-between text-xs text-nord-slate">
+                    <span id="sourceStats">0 words • 0 characters</span>
+                    <span>Editable</span>
+                </div>
+            </div>
+
+            <!-- Right Pane: Translated Swedish -->
+            <div class="bg-white rounded-2xl border border-nord-border shadow-sm flex flex-col overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-nord-border bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-nord-blue">SV</span>
+                        <h3 class="text-sm font-semibold text-nord-navy">Translated (Swedish)</h3>
+                    </div>
+                    <!-- Export Buttons -->
+                    <div class="flex items-center gap-1.5">
+                        <button id="copyBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-nord-navy bg-white border border-slate-200 hover:bg-slate-50 transition" title="Copy Swedish text">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            Copy
+                        </button>
+                        <button id="downloadTxtBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-nord-navy bg-white border border-slate-200 hover:bg-slate-50 transition" title="Download as UTF-8 .txt">
+                            <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                            .txt
+                        </button>
+                        <button id="downloadPdfBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-white bg-nord-navy hover:bg-slate-800 transition" title="Download as PDF">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            .pdf
+                        </button>
+                    </div>
+                </div>
+                <textarea id="targetText" rows="16" placeholder="Your Swedish translation will appear here. You can edit it freely before copying or downloading..." class="w-full flex-1 p-5 text-sm leading-relaxed text-nord-navy resize-none focus:outline-none"></textarea>
+                <div class="px-5 py-2.5 border-t border-nord-border bg-slate-50/50 flex items-center justify-between text-xs text-nord-slate">
+                    <span id="targetStats">0 words • 0 characters</span>
+                    <span id="statusIndicator" class="font-medium text-nord-blue">Ready</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-nord-border py-5 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-nord-slate">
+            <p>&copy; 2026 NordTrans. Built for accurate English-to-Swedish PDF translation.</p>
+            <p>Supports UTF-8 Swedish characters: å, ä, ö, Å, Ä, Ö</p>
+        </div>
+    </footer>
+
+    <!-- Toast Notification (Bottom Right) -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-nord-navy text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 transform translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-nord-yellow"></i>
+        <span id="toastMessage">Copied to clipboard</span>
+    </div>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Configure PDF.js worker
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // State
+        let currentPdfDoc = null;
+        let currentFileName = 'translated-document';
+
+        // DOM Elements
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const dropzoneContent = document.getElementById('dropzoneContent');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileNameEl = document.getElementById('fileName');
+        const fileMetaEl = document.getElementById('fileMeta');
+        const removeFileBtn = document.getElementById('removeFileBtn');
+        const loadSampleBtn = document.getElementById('loadSampleBtn');
+        const toneSelect = document.getElementById('toneSelect');
+        const pageRangeInput = document.getElementById('pageRangeInput');
+        const preserveStructure = document.getElementById('preserveStructure');
+        const translateBtn = document.getElementById('translateBtn');
+        const translateBtnText = document.getElementById('translateBtnText');
+        const translateIcon = document.getElementById('translateIcon');
+        const sourceText = document.getElementById('sourceText');
+        const targetText = document.getElementById('targetText');
+        const sourceStats = document.getElementById('sourceStats');
+        const targetStats = document.getElementById('targetStats');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const clearSourceBtn = document.getElementById('clearSourceBtn');
+        const copyBtn = document.getElementById('copyBtn');
+        const downloadTxtBtn = document.getElementById('downloadTxtBtn');
+        const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+
+        // Sample Business/Technical Document
+        const SAMPLE_TEXT = `Quarterly Sustainability & Operations Report — Q4 2026
+
+1. Executive Summary
+During the fourth quarter of 2026, our Nordic operations achieved a 14% reduction in energy consumption across all regional warehouses. This milestone was driven by the transition to smart LED lighting systems and automated climate control.
+
+2. Key Initiatives
+- Renewable Energy: All distribution centers now operate on 100% certified wind and hydroelectric power.
+- Fleet Electrification: Twelve new electric delivery vans were deployed in Stockholm and Gothenburg, lowering local CO2 emissions by an estimated 48 tons annually.
+- Paperless Logistics: Digital waybills have replaced traditional paper forms, saving over 180,000 sheets of paper this year.
+
+3. Next Steps for 2027
+In the upcoming quarter, we will publish updated supplier guidelines emphasizing lifecycle transparency and circular packaging materials. Please contact the operations team if you require additional documentation before the annual review.`;
+
+        // Helper: Show Alert Banner
+        function showAlert(title, message, type = 'error') {
+            const banner = document.getElementById('alertBanner');
+            const icon = document.getElementById('alertIcon');
+            const titleEl = document.getElementById('alertTitle');
+            const msgEl = document.getElementById('alertMessage');
+
+            banner.className = 'rounded-xl border p-4 flex items-start gap-3 transition-all duration-200';
+            if (type === 'error') {
+                banner.classList.add('bg-red-50', 'border-red-200', 'text-red-800');
+                icon.setAttribute('data-lucide', 'alert-circle');
+            } else if (type === 'warning') {
+                banner.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+                icon.setAttribute('data-lucide', 'alert-triangle');
+            } else {
+                banner.classList.add('bg-blue-50', 'border-blue-200', 'text-nord-blue');
+                icon.setAttribute('data-lucide', 'info');
+            }
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            banner.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function hideAlert() {
+            document.getElementById('alertBanner').classList.add('hidden');
+        }
+
+        // Helper: Toast Notification
+        let toastTimer;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2600);
+        }
+
+        // Helper: Update Word & Character Counts
+        function updateStats(textarea, statsEl) {
+            const text = textarea.value;
+            const chars = text.length;
+            const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+            statsEl.textContent = `${words.toLocaleString()} words • ${chars.toLocaleString()} characters`;
+        }
+
+        sourceText.addEventListener('input', () => updateStats(sourceText, sourceStats));
+        targetText.addEventListener('input', () => updateStats(targetText, targetStats));
+
+        // Page range radio toggle
+        document.querySelectorAll('input[name="pageMode"]').forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                const isRange = e.target.value === 'range';
+                pageRangeInput.disabled = !isRange;
+                if (isRange) {
+                    pageRangeInput.classList.remove('bg-slate-100');
+                    pageRangeInput.classList.add('bg-white');
+                    pageRangeInput.focus();
+                } else {
+                    pageRangeInput.classList.add('bg-slate-100');
+                    pageRangeInput.classList.remove('bg-white');
+                }
+                if (currentPdfDoc) {
+                    extractTextFromPdf(currentPdfDoc);
+                }
+            });
+        });
+
+        pageRangeInput.addEventListener('change', () => {
+            if (currentPdfDoc) extractTextFromPdf(currentPdfDoc);
+        });
+
+        // Parse page range string like "1-2, 4"
+        function parsePageRange(rangeStr, maxPages) {
+            if (!rangeStr || !rangeStr.trim()) return Array.from({ length: maxPages }, (_, i) => i + 1);
+            const pages = new Set();
+            const parts = rangeStr.split(',');
+            for (const part of parts) {
+                const trimmed = part.trim();
+                if (trimmed.includes('-')) {
+                    const [start, end] = trimmed.split('-').map(n => parseInt(n.trim(), 10));
+                    if (!isNaN(start) && !isNaN(end)) {
+                        const from = Math.max(1, Math.min(start, end));
+                        const to = Math.min(maxPages, Math.max(start, end));
+                        for (let i = from; i <= to; i++) pages.add(i);
+                    }
+                } else {
+                    const num = parseInt(trimmed, 10);
+                    if (!isNaN(num) && num >= 1 && num <= maxPages) pages.add(num);
+                }
+            }
+            return Array.from(pages).sort((a, b) => a - b);
+        }
+
+        // Extract text from loaded PDF.js document
+        async function extractTextFromPdf(pdfDoc) {
+            hideAlert();
+            const pageMode = document.querySelector('input[name="pageMode"]:checked').value;
+            const pageNumbers = pageMode === 'range'
+                ? parsePageRange(pageRangeInput.value, pdfDoc.numPages)
+                : Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1);
+
+            if (pageNumbers.length === 0) {
+                showAlert('Invalid Page Range', `Please enter valid page numbers between 1 and ${pdfDoc.numPages}.`, 'warning');
+                return;
+            }
+
+            statusIndicator.textContent = 'Extracting text...';
+            let fullText = '';
+
+            try {
+                for (const pageNum of pageNumbers) {
+                    const page = await pdfDoc.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+                    let pageText = '';
+
+                    for (const item of textContent.items) {
+                        if (typeof item.str !== 'string') continue;
+                        if (pageText && !pageText.endsWith('\n') && item.hasEOL) {
+                            pageText += item.str + '\n';
+                        } else if (pageText && !pageText.endsWith('\n') && item.str) {
+                            pageText += ' ' + item.str;
+                        } else {
+                            pageText += item.str;
+                        }
+                    }
+
+                    pageText = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+                    if (pageText) {
+                        if (fullText) fullText += '\n\n';
+                        fullText += (pageNumbers.length > 1 ? `--- Page ${pageNum} ---\n` : '') + pageText;
+                    }
+                }
+    
+                if (!fullText.trim()) {
+                    showAlert(
+                        'No Extractable Text Found',
+                        'This PDF appears to be scanned or image-based. Please upload a text-based PDF or paste the text manually into the left pane.',
+                        'warning'
+                    );
+                    sourceText.value = '';
+                } else {
+                    sourceText.value = fullText;
+                    showToast(`Extracted text from ${pageNumbers.length} page(s)`);
+                }
+            } catch (error) {
+                console.error('PDF text extraction error:', error);
+                showAlert('Could Not Extract Text', 'An unexpected error occurred while reading the PDF pages.', 'error');
+                sourceText.value = '';
+            } finally {
+                updateStats(sourceText, sourceStats);
+                statusIndicator.textContent = 'Ready';
+            }
+        }
+
+        // Handle uploaded PDF file
+        async function handleFile(file) {
+            hideAlert();
+            if (!file) return;
+
+            if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                showAlert('Unsupported File Type', 'Please upload a valid .pdf document.');
+                return;
+            }
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                currentPdfDoc = pdfDoc;
+                currentFileName = file.name.replace(/\.pdf$/i, '');
+
+                const sizeKB = (file.size / 1024).toFixed(1);
+                fileNameEl.textContent = file.name;
+                fileMetaEl.textContent = `${sizeKB} KB • ${pdfDoc.numPages} page${pdfDoc.numPages === 1 ? '' : 's'}`;
+                dropzoneContent.classList.add('hidden');
+                fileInfo.classList.remove('hidden');
+
+                await extractTextFromPdf(pdfDoc);
+            } catch (err) {
+                console.error('PDF parsing error:', err);
+                showAlert('Could Not Read PDF', 'The file could not be parsed. It may be corrupted or password-protected.');
+            }
+        }
+
+        // Drag & Drop Events
+        dropzone.addEventListener('click', (e) => {
+            if (!e.target.closest('#removeFileBtn')) {
+                fileInput.click();
+            }
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) handleFile(e.target.files[0]);
+        });
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.add('dropzone-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('dropzone-active');
+            });
+        });
+        dropzone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            if (files.length > 0) handleFile(files[0]);
+        });
+
+        // Remove file
+        removeFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            currentPdfDoc = null;
+            currentFileName = 'translated-document';
+            fileInput.value = '';
+            fileInfo.classList.add('hidden');
+            dropzoneContent.classList.remove('hidden');
+            sourceText.value = '';
+            updateStats(sourceText, sourceStats);
+            hideAlert();
+        });
+
+        // Load Sample Document
+        loadSampleBtn.addEventListener('click', () => {
+            hideAlert();
+            currentPdfDoc = null;
+            currentFileName = 'Nordic-Sustainability-Report-Q4-2026';
+            fileInput.value = '';
+            fileInfo.classList.add('hidden');
+            dropzoneContent.classList.remove('hidden');
+            sourceText.value = SAMPLE_TEXT;
+            updateStats(sourceText, sourceStats);
+            showToast('Sample document loaded');
+        });
+
+        // Clear Source
+        clearSourceBtn.addEventListener('click', () => {
+            sourceText.value = '';
+            updateStats(sourceText, sourceStats);
+        });
+
+        // Gemini API Translation with exponential backoff
+        async function callGeminiTranslation(text, tone, keepStructure) {
+            const payload = {
+                text,
+                tone,
+                keepStructure
+            };
+
+            const delays = [1000, 2000, 4000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                const response = await fetch('/api/translate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    const translated = result.translation;
+                    if (!translated) throw new Error('Empty translation received from API.');
+                    return translated;
+                }
+
+                if (attempt < delays.length && (response.status === 429 || response.status >= 500)) {
+                    await new Promise(r => setTimeout(r, delays[attempt]));
+                    continue;
+                }
+
+                const errData = await response.json().catch(() => ({}));
+                const message = typeof errData.error === 'string'
+                    ? errData.error
+                    : errData.error?.message;
+                throw new Error(message || `Translation API error (${response.status})`);
+            }
+        }
+
+        // Translate Button Handler
+        translateBtn.addEventListener('click', async () => {
+            hideAlert();
+            const text = sourceText.value.trim();
+            if (!text) {
+                showAlert('No Text to Translate', 'Please upload a PDF, load the sample document, or paste English text first.', 'warning');
+                return;
+            }
+
+            // Loading state
+            translateBtn.disabled = true;
+            translateBtnText.textContent = 'Translating...';
+            translateIcon.classList.add('animate-spin');
+            translateIcon.setAttribute('data-lucide', 'loader-2');
+            lucide.createIcons();
+            statusIndicator.textContent = 'Translating to Swedish...';
+
+            try {
+                const translated = await callGeminiTranslation(
+                    text,
+                    toneSelect.value,
+                    preserveStructure.checked
+                );
+                targetText.value = translated;
+                updateStats(targetText, targetStats);
+                statusIndicator.textContent = 'Translated';
+                showToast('Translation complete');
+            } catch (err) {
+                console.error('Translation error:', err);
+                showAlert('Translation Failed', err.message || 'An error occurred while contacting the translation service.');
+                statusIndicator.textContent = 'Error';
+            } finally {
+                translateBtn.disabled = false;
+                translateBtnText.textContent = 'Translate to Swedish';
+                translateIcon.classList.remove('animate-spin');
+                translateIcon.setAttribute('data-lucide', 'languages');
+                lucide.createIcons();
+            }
+        });
+
+        // Copy Swedish Text
+        copyBtn.addEventListener('click', async () => {
+            const text = targetText.value;
+            if (!text.trim()) {
+                showAlert('Nothing to Copy', 'Translate a document first before copying.', 'warning');
+                return;
+            }
+
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    targetText.select();
+                    targetText.setSelectionRange(0, 999999);
+                    if (!document.execCommand('copy')) {
+                        throw new Error('Clipboard copy was rejected.');
+                    }
+                }
+                showToast('Swedish text copied to clipboard');
+            } catch (err) {
+                showAlert('Copy Failed', 'Could not copy text automatically. Please select and copy manually.');
+                targetText.focus();
+                targetText.select();
+            }
+            window.getSelection().removeAllRanges();
+        });
+
+        // Download UTF-8 .txt
+        downloadTxtBtn.addEventListener('click', () => {
+            const text = targetText.value;
+            if (!text.trim()) {
+                showAlert('Nothing to Download', 'Translate a document first before downloading.', 'warning');
+                return;
+            }
+            // Prepend UTF-8 BOM so Excel/Notepad preserve å, ä, ö
+            const blob = new Blob(['\uFEFF' + text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${currentFileName}-sv.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Downloaded .txt file');
+        });
+
+        // Download .pdf using jsPDF
+        downloadPdfBtn.addEventListener('click', () => {
+            const text = targetText.value;
+            if (!text.trim()) {
+                showAlert('Nothing to Download', 'Translate a document first before downloading a PDF.', 'warning');
+                return;
+            }
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(11);
+
+                const margin = 48;
+                const pageWidth = doc.internal.pageSize.getWidth() - margin * 2;
+                const pageHeight = doc.internal.pageSize.getHeight();
+                const lineHeight = 16;
+
+                // Subtle header
+                doc.setFontSize(9);
+                doc.setTextColor(100, 116, 139);
+                doc.text(`NordTrans — Swedish Translation (${currentFileName})`, margin, 32);
+                doc.setTextColor(15, 23, 42);
+                doc.setFontSize(11);
+
+                const lines = doc.splitTextToSize(text, pageWidth);
+                let y = 58;
+
+                for (let i = 0; i < lines.length; i++) {
+                    if (y > pageHeight - margin) {
+                        doc.addPage();
+                        y = margin;
+                    }
+                    doc.text(lines[i], margin, y);
+                    y += lineHeight;
+                }
+
+                doc.save(`${currentFileName}-sv.pdf`);
+                showToast('Downloaded .pdf file');
+            } catch (err) {
+                console.error('PDF export error:', err);
+                showAlert('PDF Export Failed', 'Could not generate the PDF file. Try downloading as .txt instead.');
+            }
+        });
+    </script>
+</body>
+</html>
