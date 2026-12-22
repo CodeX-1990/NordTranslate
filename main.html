@@ -16,6 +16,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <!-- jsPDF for client-side PDF generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- pdf-lib for layout-preserving PDF export -->
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -65,6 +67,29 @@
             border-color: #006AA7 !important;
             background-color: #F0F7FC !important;
         }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #nativePrintView, #nativePrintView * {
+                visibility: visible;
+            }
+            #nativePrintView {
+                position: absolute;
+                inset: 0;
+                display: block !important;
+                width: 100%;
+                background: white;
+                color: #111827;
+            }
+            #nativePrintView article {
+                break-inside: avoid;
+            }
+            @page {
+                size: A4;
+                margin: 18mm 16mm;
+            }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -104,6 +129,10 @@
                 <p id="alertTitle" class="font-semibold"></p>
                 <p id="alertMessage" class="mt-0.5 opacity-90"></p>
             </div>
+            <button id="alertRetryBtn" type="button" class="hidden inline-flex items-center gap-1.5 rounded-lg border border-current px-3 py-1.5 text-xs font-semibold hover:bg-white/60 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                Retry
+            </button>
             <button onclick="hideAlert()" class="p-1 rounded-lg hover:bg-black/5 transition">
                 <i data-lucide="x" class="w-4 h-4"></i>
             </button>
@@ -159,6 +188,7 @@
                     <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 flex-shrink-0"></i>
                     <span>Files are parsed locally in your browser. Only extracted text is sent for translation.</span>
                 </div>
+                <p class="mt-2 text-xs text-nord-slate">PDF exports retain the original page size and visual layout.</p>
             </div>
 
             <!-- Translation Options Card -->
@@ -176,6 +206,8 @@
                             <option value="standard">Standard (Clear & Natural Swedish)</option>
                             <option value="formal">Formal (Business / Myndighetssvenska)</option>
                             <option value="casual">Casual (Friendly & Conversational)</option>
+                            <option value="technical">Technical (Precise & Consistent)</option>
+                            <option value="academic">Academic (Formal & Analytical)</option>
                         </select>
                     </div>
 
@@ -206,6 +238,20 @@
                             <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-nord-blue/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-nord-blue"></div>
                         </label>
                     </div>
+
+                    <details class="rounded-xl border border-slate-200 bg-slate-50/60">
+                        <summary class="cursor-pointer list-none px-3.5 py-2.5 text-sm font-medium text-nord-navy flex items-center justify-between">
+                            <span class="flex items-center gap-2">
+                                <i data-lucide="book-open-text" class="w-4 h-4 text-nord-blue"></i>
+                                Terminology / Glossary
+                            </span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-nord-slate"></i>
+                        </summary>
+                        <div class="border-t border-slate-200 p-3.5">
+                            <label for="glossaryInput" class="block text-xs text-nord-slate mb-1.5">One term pair per line, for example: carbon capture = koldioxidavskiljning</label>
+                            <textarea id="glossaryInput" rows="4" maxlength="5000" placeholder="supply chain = försörjningskedja&#10;machine learning = maskininlärning" class="w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-nord-navy focus:outline-none focus:ring-2 focus:ring-nord-blue/20 focus:border-nord-blue"></textarea>
+                        </div>
+                    </details>
                 </div>
 
                 <!-- Primary Translate Action -->
@@ -213,6 +259,34 @@
                     <i id="translateIcon" data-lucide="languages" class="w-5 h-5"></i>
                     <span id="translateBtnText">Translate to Swedish</span>
                 </button>
+            </div>
+        </section>
+
+        <!-- Page translation controls -->
+        <section id="pageControls" class="hidden rounded-2xl border border-nord-border bg-white p-4 shadow-sm">
+            <div class="flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-nord-slate">Pages</span>
+                        <div id="pageTabs" class="flex flex-wrap gap-1.5" role="tablist" aria-label="PDF pages"></div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="inline-flex items-center gap-2 text-xs font-medium text-nord-slate cursor-pointer">
+                            <input id="syncScrollToggle" type="checkbox" class="rounded border-slate-300 text-nord-blue focus:ring-nord-blue">
+                            Sync scroll
+                        </label>
+                        <button id="retranslatePageBtn" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-nord-blue px-3 py-1.5 text-xs font-semibold text-nord-blue hover:bg-blue-50 transition">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            Re-translate Current Page
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                        <div id="translationProgressBar" class="h-full w-0 rounded-full bg-nord-blue transition-all duration-300"></div>
+                    </div>
+                    <span id="translationProgressText" class="w-28 text-right text-xs font-medium text-nord-slate">0 / 0 pages</span>
+                </div>
             </div>
         </section>
 
@@ -251,9 +325,13 @@
                             <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
                             .txt
                         </button>
-                        <button id="downloadPdfBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-white bg-nord-navy hover:bg-slate-800 transition" title="Download as PDF">
+                        <button id="downloadPdfBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-white bg-nord-navy hover:bg-slate-800 transition" title="Download PDF with the original page layout">
                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
                             .pdf
+                        </button>
+                        <button id="printViewBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-nord-navy bg-white border border-slate-200 hover:bg-slate-50 transition" title="Open crisp native print and Save PDF view">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                            Print
                         </button>
                     </div>
                 </div>
@@ -265,6 +343,41 @@
             </div>
         </section>
     </main>
+
+    <section id="nativePrintView" class="hidden" aria-label="Native print view">
+        <article class="mx-auto max-w-3xl bg-white px-10 py-12">
+            <header class="mb-8 border-b border-slate-300 pb-4">
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">NordTrans</p>
+                <h1 id="printViewTitle" class="mt-2 text-2xl font-bold text-slate-900">Swedish Translation</h1>
+            </header>
+            <div id="printViewContent" class="text-[11pt] leading-[1.55] text-slate-900"></div>
+        </article>
+    </section>
+
+    <!-- Downloaded PDF Preview -->
+    <div id="pdfPreviewModal" class="hidden fixed inset-0 z-40 bg-nord-navy/60 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="pdfPreviewTitle">
+        <div class="mx-auto flex h-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-nord-border bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-nord-border px-4 py-3">
+                <div class="min-w-0">
+                    <h2 id="pdfPreviewTitle" class="truncate text-sm font-semibold text-nord-navy">Translated PDF preview</h2>
+                    <p id="pdfPreviewName" class="truncate text-xs text-nord-slate"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="previewPrevBtn" type="button" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-nord-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" title="Previous page">Previous</button>
+                    <span id="pdfPreviewPage" class="min-w-16 text-center text-xs font-medium text-nord-slate">Page 1 / 1</span>
+                    <button id="previewNextBtn" type="button" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-nord-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" title="Next page">Next</button>
+                    <button id="closePdfPreview" type="button" class="ml-1 rounded-lg p-2 text-nord-slate hover:bg-slate-100 hover:text-nord-navy" title="Close preview" aria-label="Close preview">
+                        <i data-lucide="x" class="h-4 w-4"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-auto bg-slate-200 p-3 sm:p-6">
+                <div class="mx-auto w-fit min-w-48 bg-white shadow-lg">
+                    <canvas id="pdfPreviewCanvas" class="block max-w-full"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Footer -->
     <footer class="bg-white border-t border-nord-border py-5 mt-8">
@@ -292,6 +405,17 @@
         // State
         let currentPdfDoc = null;
         let currentFileName = 'translated-document';
+        let currentPdfBytes = null;
+        let currentPdfPageNumbers = [];
+        let extractionGeneration = 0;
+        let previewPdfDoc = null;
+        let previewPageNumber = 1;
+        let previewObjectUrl = null;
+        let sourcePageTexts = new Map();
+        let targetPageTexts = new Map();
+        let activePageNumber = 1;
+        let isTranslationRunning = false;
+        let lastTranslationFailure = null;
 
         // DOM Elements
         const dropzone = document.getElementById('dropzone');
@@ -305,6 +429,7 @@
         const toneSelect = document.getElementById('toneSelect');
         const pageRangeInput = document.getElementById('pageRangeInput');
         const preserveStructure = document.getElementById('preserveStructure');
+        const glossaryInput = document.getElementById('glossaryInput');
         const translateBtn = document.getElementById('translateBtn');
         const translateBtnText = document.getElementById('translateBtnText');
         const translateIcon = document.getElementById('translateIcon');
@@ -353,11 +478,42 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
             titleEl.textContent = title;
             msgEl.textContent = message;
             banner.classList.remove('hidden');
+            const retryBtn = document.getElementById('alertRetryBtn');
+            retryBtn.classList.add('hidden');
+            retryBtn.onclick = null;
             lucide.createIcons();
         }
 
         function hideAlert() {
             document.getElementById('alertBanner').classList.add('hidden');
+        }
+
+        function showRetryAlert(title, message, retryHandler) {
+            showAlert(title, message, 'error');
+            const retryBtn = document.getElementById('alertRetryBtn');
+            retryBtn.onclick = retryHandler;
+            retryBtn.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function cleanPdfTranslation(value) {
+            if (typeof value !== 'string') return '';
+            const seen = new Set();
+            return value
+                .replace(/<\/?document>/gi, '')
+                .replace(/[ \t]+\n/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .split('\n')
+                .map(line => line.replace(/[ \t]{2,}/g, ' ').trim())
+                .filter(line => {
+                    if (!line) return false;
+                    const normalized = line.toLocaleLowerCase('sv-SE');
+                    if (seen.has(normalized)) return false;
+                    seen.add(normalized);
+                    return true;
+                })
+                .join('\n')
+                .trim();
         }
 
         // Helper: Toast Notification
@@ -372,6 +528,85 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
             }, 2600);
         }
 
+        async function renderPdfPreviewPage() {
+            if (!previewPdfDoc) return;
+            const canvas = document.getElementById('pdfPreviewCanvas');
+            const page = await previewPdfDoc.getPage(previewPageNumber);
+            const viewportAtScaleOne = page.getViewport({ scale: 1 });
+            const availableWidth = Math.max(320, window.innerWidth - 96);
+            const scale = Math.min(1.5, availableWidth / viewportAtScaleOne.width);
+            const viewport = page.getViewport({ scale });
+            const context = canvas.getContext('2d', { alpha: false });
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            await page.render({ canvasContext: context, viewport }).promise;
+
+            document.getElementById('pdfPreviewPage').textContent =
+                `Page ${previewPageNumber} / ${previewPdfDoc.numPages}`;
+            document.getElementById('previewPrevBtn').disabled = previewPageNumber <= 1;
+            document.getElementById('previewNextBtn').disabled = previewPageNumber >= previewPdfDoc.numPages;
+        }
+
+        async function openPdfPreview(blob, fileName) {
+            if (!window.pdfjsLib) {
+                showAlert('Preview Unavailable', 'The PDF preview library could not be loaded.', 'warning');
+                return;
+            }
+            try {
+                if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+                previewObjectUrl = URL.createObjectURL(blob);
+                previewPdfDoc = await pdfjsLib.getDocument({ url: previewObjectUrl }).promise;
+                previewPageNumber = 1;
+                document.getElementById('pdfPreviewName').textContent = fileName;
+                document.getElementById('pdfPreviewModal').classList.remove('hidden');
+                await renderPdfPreviewPage();
+            } catch (error) {
+                console.error('PDF preview error:', error);
+                showAlert('Preview Unavailable', 'The PDF downloaded successfully, but the browser could not display a preview.', 'warning');
+                closePdfPreview();
+            }
+        }
+
+        function closePdfPreview() {
+            document.getElementById('pdfPreviewModal').classList.add('hidden');
+            previewPdfDoc = null;
+            previewPageNumber = 1;
+            if (previewObjectUrl) {
+                URL.revokeObjectURL(previewObjectUrl);
+                previewObjectUrl = null;
+            }
+        }
+
+        document.getElementById('closePdfPreview').addEventListener('click', closePdfPreview);
+        document.getElementById('pdfPreviewModal').addEventListener('click', (event) => {
+            if (event.target.id === 'pdfPreviewModal') closePdfPreview();
+        });
+        document.getElementById('previewPrevBtn').addEventListener('click', async () => {
+            if (previewPageNumber > 1) {
+                previewPageNumber--;
+                await renderPdfPreviewPage();
+            }
+        });
+        document.getElementById('previewNextBtn').addEventListener('click', async () => {
+            if (previewPdfDoc && previewPageNumber < previewPdfDoc.numPages) {
+                previewPageNumber++;
+                await renderPdfPreviewPage();
+            }
+        });
+        window.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !document.getElementById('pdfPreviewModal').classList.contains('hidden')) {
+                closePdfPreview();
+            }
+        });
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('pdfPreviewModal').classList.contains('hidden')) {
+                renderPdfPreviewPage();
+            }
+        });
+        window.addEventListener('afterprint', () => {
+            document.getElementById('nativePrintView').classList.add('hidden');
+        });
+
         // Helper: Update Word & Character Counts
         function updateStats(textarea, statsEl) {
             const text = textarea.value;
@@ -382,6 +617,30 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
 
         sourceText.addEventListener('input', () => updateStats(sourceText, sourceStats));
         targetText.addEventListener('input', () => updateStats(targetText, targetStats));
+        let syncingSourceScroll = false;
+        let syncingTargetScroll = false;
+        document.getElementById('syncScrollToggle').addEventListener('change', () => {
+            sourceText.scrollTop = 0;
+            targetText.scrollTop = 0;
+        });
+        sourceText.addEventListener('scroll', () => {
+            if (!document.getElementById('syncScrollToggle').checked || syncingSourceScroll) return;
+            syncingTargetScroll = true;
+            const ratio = sourceText.scrollHeight > sourceText.clientHeight
+                ? sourceText.scrollTop / (sourceText.scrollHeight - sourceText.clientHeight)
+                : 0;
+            targetText.scrollTop = ratio * Math.max(0, targetText.scrollHeight - targetText.clientHeight);
+            syncingTargetScroll = false;
+        });
+        targetText.addEventListener('scroll', () => {
+            if (!document.getElementById('syncScrollToggle').checked || syncingTargetScroll) return;
+            syncingSourceScroll = true;
+            const ratio = targetText.scrollHeight > targetText.clientHeight
+                ? targetText.scrollTop / (targetText.scrollHeight - targetText.clientHeight)
+                : 0;
+            sourceText.scrollTop = ratio * Math.max(0, sourceText.scrollHeight - sourceText.clientHeight);
+            syncingSourceScroll = false;
+        });
 
         // Page range radio toggle
         document.querySelectorAll('input[name="pageMode"]').forEach(radio => {
@@ -428,13 +687,184 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
             return Array.from(pages).sort((a, b) => a - b);
         }
 
+        function rebuildPageTabs(pageNumbers) {
+            const pageControls = document.getElementById('pageControls');
+            const pageTabs = document.getElementById('pageTabs');
+            pageTabs.innerHTML = '';
+            if (!pageNumbers.length) {
+                pageControls.classList.add('hidden');
+                return;
+            }
+            pageControls.classList.remove('hidden');
+            activePageNumber = pageNumbers[0];
+
+            pageNumbers.forEach((pageNum, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('role', 'tab');
+                button.dataset.page = String(pageNum);
+                button.className = 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-nord-slate hover:border-nord-blue hover:text-nord-blue transition';
+                button.textContent = `Page ${pageNum}`;
+                button.addEventListener('click', () => selectPage(pageNum));
+                pageTabs.appendChild(button);
+            });
+            selectPage(activePageNumber);
+            updateTranslationProgress();
+        }
+
+        function selectPage(pageNum) {
+            activePageNumber = pageNum;
+            document.querySelectorAll('#pageTabs button').forEach(button => {
+                const active = Number(button.dataset.page) === pageNum;
+                button.classList.toggle('border-nord-blue', active);
+                button.classList.toggle('bg-blue-50', active);
+                button.classList.toggle('text-nord-blue', active);
+                button.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            if (sourcePageTexts.has(pageNum)) {
+                sourceText.value = sourcePageTexts.get(pageNum);
+            }
+            targetText.value = targetPageTexts.has(pageNum)
+                ? targetPageTexts.get(pageNum)
+                : '';
+            updateStats(sourceText, sourceStats);
+            updateStats(targetText, targetStats);
+        }
+
+        function updateTranslationProgress(completed = targetPageTexts.size) {
+            const total = sourcePageTexts.size;
+            const percentage = total ? Math.round(completed / total * 100) : 0;
+            document.getElementById('translationProgressBar').style.width = `${percentage}%`;
+            document.getElementById('translationProgressText').textContent = `${completed} / ${total} pages`;
+        }
+
+        function assemblePageTranslations() {
+            const pageNumbers = currentPdfPageNumbers.length
+                ? currentPdfPageNumbers
+                : Array.from(sourcePageTexts.keys());
+            return pageNumbers
+                .filter(pageNum => targetPageTexts.has(pageNum))
+                .map(pageNum => `--- Page ${pageNum} ---\n${targetPageTexts.get(pageNum)}`)
+                .join('\n\n');
+        }
+
+        function groupPdfTextItems(items, pageWidth) {
+            const usable = items.filter(item =>
+                typeof item.str === 'string' &&
+                item.str.trim() &&
+                Number.isFinite(item.transform?.[4]) &&
+                Number.isFinite(item.transform?.[5])
+            );
+            if (!usable.length) return [];
+
+            const rightSide = usable.filter(item => item.transform[4] > pageWidth * 0.58);
+            const leftSide = usable.filter(item => item.transform[4] <= pageWidth * 0.58);
+            const hasColumns = leftSide.length > 8 && rightSide.length > 8;
+
+            function readingGroups(columnItems) {
+                const lines = [];
+                for (const item of columnItems) {
+                    const baseline = item.transform[5];
+                    const itemHeight = item.height || 10;
+                    let line = lines.find(candidate =>
+                        Math.abs(candidate.baseline - baseline) <= Math.max(2.5, itemHeight * 0.42)
+                    );
+                    if (!line) {
+                        line = { baseline, items: [] };
+                        lines.push(line);
+                    }
+                    line.items.push(item);
+                }
+
+                lines.sort((a, b) => b.baseline - a.baseline);
+                return lines.map((line, index) => {
+                    line.items.sort((a, b) => a.transform[4] - b.transform[4]);
+                    let text = '';
+                    for (const item of line.items) {
+                        const fragment = item.str.replace(/\s+/g, ' ').trim();
+                        if (!fragment) continue;
+                        if (!text) {
+                            text = fragment;
+                            continue;
+                        }
+                        const previousItem = line.items[line.items.indexOf(item) - 1];
+                        const previousRight = previousItem
+                            ? previousItem.transform[4] + (previousItem.width || 0)
+                            : 0;
+                        const gap = item.transform[4] - previousRight;
+                        const fontSize = item.height || 10;
+                        text += gap > Math.max(2.5, fontSize * 0.28) ? ' ' : '';
+                        text += fragment;
+                    }
+                    text = text.replace(/\s+/g, ' ').trim();
+                    const nextBaseline = index > 0 ? lines[index - 1].baseline : null;
+                    const previousBaseline = index + 1 < lines.length ? lines[index + 1].baseline : null;
+                    const gapAfter = previousBaseline !== null
+                        ? Math.abs(line.baseline - previousBaseline)
+                        : 0;
+                    const gapBefore = nextBaseline !== null
+                        ? Math.abs(nextBaseline - line.baseline)
+                        : 0;
+                    const height = Math.max(...line.items.map(item => item.height || 10));
+                    return {
+                        text,
+                        baseline: line.baseline,
+                        paragraphBreakBefore: gapBefore > height * 1.8,
+                        paragraphBreakAfter: gapAfter > height * 1.8
+                    };
+                });
+            }
+
+            if (hasColumns) {
+                const leftLines = readingGroups(leftSide);
+                const rightLines = readingGroups(rightSide);
+                const byLine = [];
+                const lineCount = Math.max(leftLines.length, rightLines.length);
+                for (let index = 0; index < lineCount; index++) {
+                    if (leftLines[index]) byLine.push(leftLines[index].text);
+                    if (rightLines[index]) byLine.push(rightLines[index].text);
+                }
+                return deHyphenatePdfLines(byLine);
+            }
+
+            const lines = readingGroups(usable);
+            const output = [];
+            for (let index = 0; index < lines.length; index++) {
+                if (index > 0 && lines[index].paragraphBreakBefore) output.push('');
+                output.push(lines[index].text);
+            }
+            return deHyphenatePdfLines(output);
+        }
+
+        function deHyphenatePdfLines(lines) {
+            const output = [];
+            for (let index = 0; index < lines.length; index++) {
+                let line = String(lines[index] || '').trim();
+                if (!line) {
+                    output.push('');
+                    continue;
+                }
+                if (index + 1 < lines.length) {
+                    const next = String(lines[index + 1] || '').trim();
+                    if (/[-–]\s*$/.test(line) && /^[a-zA-ZåäöÅÄÖ]/.test(next)) {
+                        line = line.replace(/[-–]\s*$/, '') + next.replace(/^./, first => first.toLowerCase() === first ? first : first);
+                        index++;
+                    }
+                }
+                output.push(line);
+            }
+            return output;
+        }
+
         // Extract text from loaded PDF.js document
         async function extractTextFromPdf(pdfDoc) {
             hideAlert();
+            const generation = ++extractionGeneration;
             const pageMode = document.querySelector('input[name="pageMode"]:checked').value;
             const pageNumbers = pageMode === 'range'
                 ? parsePageRange(pageRangeInput.value, pdfDoc.numPages)
                 : Array.from({ length: pdfDoc.numPages }, (_, i) => i + 1);
+            currentPdfPageNumbers = pageNumbers;
 
             if (pageNumbers.length === 0) {
                 showAlert('Invalid Page Range', `Please enter valid page numbers between 1 and ${pdfDoc.numPages}.`, 'warning');
@@ -443,31 +873,24 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
 
             statusIndicator.textContent = 'Extracting text...';
             let fullText = '';
+            sourcePageTexts = new Map();
+            targetPageTexts = new Map();
 
             try {
                 for (const pageNum of pageNumbers) {
                     const page = await pdfDoc.getPage(pageNum);
                     const textContent = await page.getTextContent();
-                    let pageText = '';
-
-                    for (const item of textContent.items) {
-                        if (typeof item.str !== 'string') continue;
-                        if (pageText && !pageText.endsWith('\n') && item.hasEOL) {
-                            pageText += item.str + '\n';
-                        } else if (pageText && !pageText.endsWith('\n') && item.str) {
-                            pageText += ' ' + item.str;
-                        } else {
-                            pageText += item.str;
-                        }
-                    }
-
-                    pageText = pageText.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+                    const viewport = page.getViewport({ scale: 1 });
+                    const visualLines = groupPdfTextItems(textContent.items, viewport.width);
+                    const pageText = visualLines.join('\n').trim();
                     if (pageText) {
+                        sourcePageTexts.set(pageNum, pageText);
                         if (fullText) fullText += '\n\n';
                         fullText += (pageNumbers.length > 1 ? `--- Page ${pageNum} ---\n` : '') + pageText;
                     }
                 }
     
+                if (generation !== extractionGeneration) return;
                 if (!fullText.trim()) {
                     showAlert(
                         'No Extractable Text Found',
@@ -477,6 +900,7 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
                     sourceText.value = '';
                 } else {
                     sourceText.value = fullText;
+                    rebuildPageTabs(pageNumbers);
                     showToast(`Extracted text from ${pageNumbers.length} page(s)`);
                 }
             } catch (error) {
@@ -501,7 +925,10 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
 
             try {
                 const arrayBuffer = await file.arrayBuffer();
-                const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                currentPdfBytes = arrayBuffer.slice(0);
+                const pdfDoc = await pdfjsLib.getDocument({
+                    data: arrayBuffer.slice(0)
+                }).promise;
                 currentPdfDoc = pdfDoc;
                 currentFileName = file.name.replace(/\.pdf$/i, '');
 
@@ -547,7 +974,13 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
         // Remove file
         removeFileBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            extractionGeneration++;
             currentPdfDoc = null;
+            currentPdfBytes = null;
+            currentPdfPageNumbers = [];
+            sourcePageTexts = new Map();
+            targetPageTexts = new Map();
+            document.getElementById('pageControls').classList.add('hidden');
             currentFileName = 'translated-document';
             fileInput.value = '';
             fileInfo.classList.add('hidden');
@@ -558,22 +991,86 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
         });
 
         // Load Sample Document
-        loadSampleBtn.addEventListener('click', () => {
+        loadSampleBtn.addEventListener('click', async () => {
             hideAlert();
-            currentPdfDoc = null;
+            extractionGeneration++;
             currentFileName = 'Nordic-Sustainability-Report-Q4-2026';
-            fileInput.value = '';
-            fileInfo.classList.add('hidden');
-            dropzoneContent.classList.remove('hidden');
-            sourceText.value = SAMPLE_TEXT;
-            updateStats(sourceText, sourceStats);
-            showToast('Sample document loaded');
+            try {
+                if (!window.jspdf) throw new Error('PDF library unavailable.');
+                const { jsPDF } = window.jspdf;
+                const samplePdf = new jsPDF({ unit: 'pt', format: 'a4' });
+                samplePdf.setProperties({ title: 'Nordic Sustainability Report — Q4 2026' });
+                samplePdf.setFont('helvetica', 'normal');
+                samplePdf.setFontSize(11);
+                samplePdf.text('Quarterly Sustainability & Operations Report — Q4 2026', 48, 48);
+                samplePdf.setFontSize(10);
+                const pageOne = [
+                    '1. Executive Summary',
+                    'During the fourth quarter of 2026, our Nordic operations achieved a 14% reduction in energy consumption across all regional warehouses. This milestone was driven by the transition to smart LED lighting systems and automated climate control.',
+                    '',
+                    '2. Key Initiatives',
+                    '- Renewable Energy: All distribution centers now operate on 100% certified wind and hydroelectric power.',
+                    '- Fleet Electrification: Twelve new electric delivery vans were deployed in Stockholm and Gothenburg, lowering local CO2 emissions by an estimated 48 tons annually.',
+                    '- Paperless Logistics: Digital waybills have replaced traditional paper forms, saving over 180,000 sheets of paper this year.'
+                ];
+                let y = 72;
+                for (const line of pageOne) {
+                    if (!line) { y += 12; continue; }
+                    const lines = samplePdf.splitTextToSize(line, 499);
+                    for (const wrapped of lines) {
+                        samplePdf.text(wrapped, 48, y);
+                        y += 15;
+                    }
+                }
+                samplePdf.addPage();
+                samplePdf.setFontSize(11);
+                samplePdf.text('Performance Measures and 2027 Planning', 48, 48);
+                samplePdf.setFontSize(10);
+                const pageTwo = [
+                    '3. Environmental Performance',
+                    'The carbon-intensity target was exceeded by 6 percentage points. Lifecycle assessments confirm that circular packaging can reduce material waste by 22%, provided suppliers maintain traceable reporting.',
+                    '',
+                    '4. Technical Priorities',
+                    'Our 2027 programme introduces a unified telemetry interface for energy meters, battery-management systems, and automated climate controls. The engineering team will validate data quality, cybersecurity controls, and cross-platform interoperability.',
+                    '',
+                    '5. Next Steps',
+                    'In the upcoming quarter, we will publish updated supplier guidelines emphasizing lifecycle transparency and circular packaging materials. Please contact the operations team if you require additional documentation before the annual review.'
+                ];
+                y = 72;
+                for (const line of pageTwo) {
+                    if (!line) { y += 12; continue; }
+                    const lines = samplePdf.splitTextToSize(line, 499);
+                    for (const wrapped of lines) {
+                        samplePdf.text(wrapped, 48, y);
+                        y += 15;
+                    }
+                }
+                const bytes = samplePdf.output('arraybuffer');
+                currentPdfBytes = bytes.slice(0);
+                const pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+                currentPdfDoc = pdfDoc;
+                currentPdfPageNumbers = [1, 2];
+                fileNameEl.textContent = 'Nordic-Sustainability-Report-Q4-2026.pdf';
+                fileMetaEl.textContent = `Generated sample • ${pdfDoc.numPages} pages`;
+                dropzoneContent.classList.add('hidden');
+                fileInfo.classList.remove('hidden');
+                await extractTextFromPdf(pdfDoc);
+                showToast('2-page sample PDF loaded');
+            } catch (err) {
+                console.error('Sample PDF error:', err);
+                sourceText.value = SAMPLE_TEXT;
+                updateStats(sourceText, sourceStats);
+                showAlert('Sample Loaded in Text Mode', 'The PDF preview library was unavailable, so the sample text was loaded directly.', 'warning');
+            }
         });
 
         // Clear Source
         clearSourceBtn.addEventListener('click', () => {
             sourceText.value = '';
             updateStats(sourceText, sourceStats);
+            sourcePageTexts = new Map();
+            targetPageTexts = new Map();
+            document.getElementById('pageControls').classList.add('hidden');
         });
 
         // Gemini API Translation with exponential backoff
@@ -581,16 +1078,29 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
             const payload = {
                 text,
                 tone,
-                keepStructure
+                keepStructure,
+                glossary: glossaryInput.value
             };
-
-            const delays = [1000, 2000, 4000];
+            const delays = [1500, 3000, 6000];
             for (let attempt = 0; attempt <= delays.length; attempt++) {
-                const response = await fetch('/api/translate', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 300000);
+                let response;
+                try {
+                    response = await fetch('/api/translate', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        signal: controller.signal
+                    });
+                } catch (error) {
+                    if (error.name === 'AbortError') {
+                        throw new Error('The translation request timed out. Please try again.');
+                    }
+                    throw new Error('Could not connect to the translation server.');
+                } finally {
+                    clearTimeout(timeout);
+                }
 
                 if (response.ok) {
                     const result = await response.json();
@@ -599,16 +1109,17 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
                     return translated;
                 }
 
-                if (attempt < delays.length && (response.status === 429 || response.status >= 500)) {
-                    await new Promise(r => setTimeout(r, delays[attempt]));
-                    continue;
-                }
-
                 const errData = await response.json().catch(() => ({}));
                 const message = typeof errData.error === 'string'
                     ? errData.error
                     : errData.error?.message;
-                throw new Error(message || `Translation API error (${response.status})`);
+                const retryable = response.status === 429 ||
+                    response.status >= 500 ||
+                    /busy|demand|capacity|quota|timeout/i.test(message || '');
+                if (!retryable || attempt === delays.length) {
+                    throw new Error(message || `Translation API error (${response.status})`);
+                }
+                await new Promise(resolve => setTimeout(resolve, delays[attempt]));
             }
         }
 
@@ -621,34 +1132,108 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
                 return;
             }
 
-            // Loading state
+            await translateDocument();
+        });
+
+        async function translateDocument() {
+            if (isTranslationRunning) return;
+            isTranslationRunning = true;
             translateBtn.disabled = true;
-            translateBtnText.textContent = 'Translating...';
+            translateBtnText.textContent = 'Translating pages...';
             translateIcon.classList.add('animate-spin');
             translateIcon.setAttribute('data-lucide', 'loader-2');
             lucide.createIcons();
             statusIndicator.textContent = 'Translating to Swedish...';
+            targetPageTexts = new Map();
 
+            const pageEntries = Array.from(sourcePageTexts.entries());
             try {
-                const translated = await callGeminiTranslation(
-                    text,
-                    toneSelect.value,
-                    preserveStructure.checked
-                );
-                targetText.value = translated;
+                if (pageEntries.length) {
+                    for (let index = 0; index < pageEntries.length; index++) {
+                        const [pageNum, pageText] = pageEntries[index];
+                        statusIndicator.textContent = `Translating page ${index + 1} of ${pageEntries.length}...`;
+                        const translated = await callGeminiTranslation(
+                            pageText,
+                            toneSelect.value,
+                            preserveStructure.checked
+                        );
+                        targetPageTexts.set(pageNum, cleanPdfTranslation(translated));
+                        updateTranslationProgress(index + 1);
+                        if (pageNum === activePageNumber) {
+                            targetText.value = targetPageTexts.get(pageNum);
+                            updateStats(targetText, targetStats);
+                        }
+                    }
+                    targetText.value = assemblePageTranslations();
+                } else {
+                    const translated = await callGeminiTranslation(
+                        sourceText.value.trim(),
+                        toneSelect.value,
+                        preserveStructure.checked
+                    );
+                    targetText.value = cleanPdfTranslation(translated);
+                }
                 updateStats(targetText, targetStats);
                 statusIndicator.textContent = 'Translated';
+                lastTranslationFailure = null;
+                hideAlert();
                 showToast('Translation complete');
             } catch (err) {
                 console.error('Translation error:', err);
-                showAlert('Translation Failed', err.message || 'An error occurred while contacting the translation service.');
                 statusIndicator.textContent = 'Error';
+                lastTranslationFailure = () => translateDocument();
+                showRetryAlert(
+                    'Translation Failed',
+                    err.message || 'An error occurred while contacting the translation service.',
+                    () => {
+                        hideAlert();
+                        translateDocument();
+                    }
+                );
             } finally {
+                isTranslationRunning = false;
                 translateBtn.disabled = false;
                 translateBtnText.textContent = 'Translate to Swedish';
                 translateIcon.classList.remove('animate-spin');
                 translateIcon.setAttribute('data-lucide', 'languages');
                 lucide.createIcons();
+            }
+        }
+
+        document.getElementById('retranslatePageBtn').addEventListener('click', async () => {
+            if (isTranslationRunning) return;
+            const pageText = sourcePageTexts.get(activePageNumber);
+            if (!pageText) {
+                showAlert('No Current Page', 'Load or extract a PDF page before re-translating.', 'warning');
+                return;
+            }
+            isTranslationRunning = true;
+            const button = document.getElementById('retranslatePageBtn');
+            button.disabled = true;
+            statusIndicator.textContent = `Re-translating page ${activePageNumber}...`;
+            try {
+                const translated = await callGeminiTranslation(
+                    pageText,
+                    toneSelect.value,
+                    preserveStructure.checked
+                );
+                targetPageTexts.set(activePageNumber, cleanPdfTranslation(translated));
+                targetText.value = targetPageTexts.get(activePageNumber);
+                updateStats(targetText, targetStats);
+                updateTranslationProgress();
+                statusIndicator.textContent = 'Translated';
+                hideAlert();
+                showToast(`Page ${activePageNumber} re-translated`);
+            } catch (err) {
+                statusIndicator.textContent = 'Error';
+                showRetryAlert(
+                    `Page ${activePageNumber} Translation Failed`,
+                    err.message || 'An error occurred while translating this page.',
+                    () => document.getElementById('retranslatePageBtn').click()
+                );
+            } finally {
+                isTranslationRunning = false;
+                button.disabled = false;
             }
         });
 
@@ -681,7 +1266,7 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
 
         // Download UTF-8 .txt
         downloadTxtBtn.addEventListener('click', () => {
-            const text = targetText.value;
+            const text = targetPageTexts.size ? assemblePageTranslations() : targetText.value;
             if (!text.trim()) {
                 showAlert('Nothing to Download', 'Translate a document first before downloading.', 'warning');
                 return;
@@ -699,16 +1284,345 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
             showToast('Downloaded .txt file');
         });
 
+        document.getElementById('printViewBtn').addEventListener('click', () => {
+            const assembled = targetPageTexts.size ? assemblePageTranslations() : targetText.value;
+            const text = assembled.trim();
+            if (!text) {
+                showAlert('Nothing to Print', 'Translate a document first before opening the print view.', 'warning');
+                return;
+            }
+            document.getElementById('printViewTitle').textContent =
+                `${currentFileName} — Swedish Translation`;
+            const content = document.getElementById('printViewContent');
+            content.replaceChildren();
+            text.split(/\n{2,}/).forEach(block => {
+                const paragraph = document.createElement('p');
+                paragraph.className = 'mb-4 whitespace-pre-wrap';
+                paragraph.textContent = block;
+                content.appendChild(paragraph);
+            });
+            document.getElementById('nativePrintView').classList.remove('hidden');
+            window.requestAnimationFrame(() => window.print());
+        });
+
         // Download .pdf using jsPDF
-        downloadPdfBtn.addEventListener('click', () => {
-            const text = targetText.value;
+        downloadPdfBtn.addEventListener('click', async () => {
+            const text = targetPageTexts.size ? assemblePageTranslations() : targetText.value;
             if (!text.trim()) {
                 showAlert('Nothing to Download', 'Translate a document first before downloading a PDF.', 'warning');
                 return;
             }
+            if (downloadPdfBtn.disabled) return;
+            downloadPdfBtn.disabled = true;
+            downloadPdfBtn.classList.add('opacity-60', 'cursor-wait');
+            const pdfButtonText = downloadPdfBtn.lastChild;
+            if (pdfButtonText && pdfButtonText.nodeType === Node.TEXT_NODE) {
+                pdfButtonText.textContent = ' Preparing...';
+            }
+            statusIndicator.textContent = 'Preparing PDF...';
 
             try {
                 const { jsPDF } = window.jspdf;
+
+                if (currentPdfDoc && currentPdfBytes) {
+                    try {
+                        const pageNumbers = currentPdfPageNumbers.length
+                            ? currentPdfPageNumbers
+                            : Array.from({ length: currentPdfDoc.numPages }, (_, i) => i + 1);
+                        if (!currentPdfBytes || currentPdfBytes.byteLength === 0) {
+                            throw new Error('The uploaded PDF is no longer available. Please upload it again.');
+                        }
+                        const pdfDoc = await pdfjsLib.getDocument({ data: currentPdfBytes.slice(0) }).promise;
+                        const outputPdf = await PDFLib.PDFDocument.create();
+
+                        function getPageTranslation(pageNum) {
+                            if (targetPageTexts.has(pageNum)) {
+                                return targetPageTexts.get(pageNum);
+                            }
+                            const marker = `--- Page ${pageNum} ---`;
+                            const markerIndex = text.indexOf(marker);
+                            if (markerIndex === -1) return text;
+                            const pageText = text.slice(markerIndex + marker.length);
+                            const nextMarkerIndex = pageText.search(/\n--- Page \d+ ---/);
+                            return cleanPdfTranslation(
+                                nextMarkerIndex === -1 ? pageText : pageText.slice(0, nextMarkerIndex)
+                            );
+                        }
+
+                        function wrapTextToWidth(textValue, font, fontSize, maxWidth) {
+                            const words = textValue.trim().split(/\s+/).filter(Boolean);
+                            if (!words.length) return [];
+                            const wrapped = [];
+                            let line = '';
+                            for (const word of words) {
+                                const candidate = line ? `${line} ${word}` : word;
+                                if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+                                    line = candidate;
+                                } else {
+                                    if (line) wrapped.push(line);
+                                    line = word;
+                                }
+                            }
+                            if (line) wrapped.push(line);
+                            return wrapped;
+                        }
+
+                        function wrapCanvasText(textValue, context, maxWidth) {
+                            const words = textValue.trim().split(/\s+/).filter(Boolean);
+                            if (!words.length) return [];
+                            const wrapped = [];
+                            let line = '';
+                            for (const word of words) {
+                                const candidate = line ? `${line} ${word}` : word;
+                                if (context.measureText(candidate).width <= maxWidth) {
+                                    line = candidate;
+                                } else {
+                                    if (line) wrapped.push(line);
+                                    line = word;
+                                }
+                            }
+                            if (line) wrapped.push(line);
+                            return wrapped;
+                        }
+
+                        function groupTextItemsIntoLines(items) {
+                            const lineGroups = [];
+                            for (const item of items) {
+                                const baseline = item.transform[5];
+                                const itemX = item.transform[4];
+                                const itemWidth = item.width || 0;
+                                let group = lineGroups.find(line =>
+                                    Math.abs(line.baseline - baseline) <= Math.max(2, (item.height || 10) * 0.35) &&
+                                    line.items.every(existing => {
+                                        const existingX = existing.transform[4];
+                                        const existingRight = existingX + (existing.width || 0);
+                                        const itemRight = itemX + itemWidth;
+                                        const gap = itemX - existingRight;
+                                        const reverseGap = existingX - itemRight;
+                                        return gap < 60 && reverseGap < 60;
+                                    })
+                                );
+                                if (!group) {
+                                    group = { baseline, items: [] };
+                                    lineGroups.push(group);
+                                }
+                                group.items.push(item);
+                            }
+
+                            lineGroups.sort((a, b) => b.baseline - a.baseline);
+                            return lineGroups.map(group => {
+                                group.items.sort((a, b) => a.transform[4] - b.transform[4]);
+                                const xValues = group.items.map(item => item.transform[4]);
+                                const rightValues = group.items.map(item =>
+                                    item.transform[4] + (item.width || 0)
+                                );
+                                const heights = group.items.map(item => item.height || 10);
+                                return {
+                                    ...group,
+                                    x: Math.min(...xValues),
+                                    right: Math.max(...rightValues),
+                                    height: Math.max(...heights),
+                                    text: group.items.map(item => item.str.trim()).join(' ')
+                                };
+                            });
+                        }
+
+                        function alignTranslatedLines(sourceLines, translatedText) {
+                            const targetLines = translatedText
+                                .replace(/\r/g, '')
+                                .split('\n')
+                                .map(line => line.trim())
+                                .filter(line => line.length > 0);
+                            if (!sourceLines.length) return [];
+                            if (targetLines.length === sourceLines.length) return targetLines;
+
+                            const words = translatedText.trim().split(/\s+/).filter(Boolean);
+                            if (!words.length) return sourceLines.map(() => '');
+
+                            const weights = sourceLines.map(line =>
+                                Math.max(1, line.text.trim().split(/\s+/).filter(Boolean).length)
+                            );
+                            const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+                            const allocated = [];
+                            let wordIndex = 0;
+                            for (let i = 0; i < sourceLines.length; i++) {
+                                const remainingWeight = weights.slice(i).reduce((sum, weight) => sum + weight, 0);
+                                const remainingWords = words.length - wordIndex;
+                                const count = i === sourceLines.length - 1
+                                    ? remainingWords
+                                    : Math.max(1, Math.round(remainingWords * weights[i] / remainingWeight));
+                                allocated.push(words.slice(wordIndex, wordIndex + count).join(' '));
+                                wordIndex += count;
+                            }
+                            return allocated;
+                        }
+
+                        for (let selectedIndex = 0; selectedIndex < pageNumbers.length; selectedIndex++) {
+                            const pageNum = pageNumbers[selectedIndex];
+                            const page = await pdfDoc.getPage(pageNum);
+                            const baseViewport = page.getViewport({ scale: 1 });
+                            const pageWidth = baseViewport.width;
+                            const pageHeight = baseViewport.height;
+
+                            const renderScale = 1.5;
+                            const viewport = page.getViewport({ scale: renderScale });
+                            const canvas = document.createElement('canvas');
+                            canvas.width = Math.ceil(viewport.width);
+                            canvas.height = Math.ceil(viewport.height);
+                            const canvasContext = canvas.getContext('2d', { alpha: false });
+                            if (!canvasContext) throw new Error('Could not render the original PDF page.');
+                            await page.render({ canvasContext, viewport }).promise;
+
+                            const textContent = await page.getTextContent();
+                            const textItems = textContent.items.filter(item =>
+                                typeof item.str === 'string' && item.str.trim()
+                            );
+                            const lines = groupTextItemsIntoLines(textItems);
+                            const translatedLines = alignTranslatedLines(lines, getPageTranslation(pageNum));
+                            const canvasScaleX = canvas.width / baseViewport.width;
+                            const canvasScaleY = canvas.height / baseViewport.height;
+
+                            lines.forEach((line) => {
+                                const canvasX = Math.max(0, Math.floor(line.x * canvasScaleX - 3));
+                                const canvasRight = Math.min(canvas.width,
+                                    Math.ceil(line.right * canvasScaleX + 3));
+                                const canvasWidth = Math.max(1, canvasRight - canvasX);
+                                const canvasHeight = Math.max(
+                                    8,
+                                    Math.ceil(line.height * canvasScaleY + 10)
+                                );
+                                const canvasTop = Math.max(
+                                    0,
+                                    Math.floor(canvas.height - line.baseline * canvasScaleY - canvasHeight / 2)
+                                );
+                                const canvasY = Math.min(
+                                    canvas.height - canvasHeight,
+                                    canvasTop
+                                );
+
+                                const samples = [];
+                                const sampleOffsets = [
+                                    [Math.max(0, canvasX - 2), canvasY],
+                                    [Math.max(0, canvasX - 2), canvasY + canvasHeight],
+                                    [canvasX, Math.max(0, canvasY - 2)],
+                                    [Math.min(canvas.width - 1, canvasRight + 2), canvasY]
+                                ];
+                                for (const [sampleX, sampleY] of sampleOffsets) {
+                                    if (sampleX >= canvas.width || sampleY >= canvas.height) continue;
+                                    const pixel = canvasContext.getImageData(
+                                        sampleX,
+                                        sampleY,
+                                        1,
+                                        1
+                                    ).data;
+                                    samples.push([pixel[0], pixel[1], pixel[2]]);
+                                }
+                                let background = samples[0] || [255, 255, 255];
+                                if (samples.length > 1) {
+                                    background = samples.reduce((total, color) => [
+                                        total[0] + color[0],
+                                        total[1] + color[1],
+                                        total[2] + color[2]
+                                    ], [0, 0, 0]).map(value =>
+                                        Math.round(value / samples.length)
+                                    );
+                                }
+                                canvasContext.fillStyle =
+                                    `rgb(${background[0]}, ${background[1]}, ${background[2]})`;
+                                canvasContext.fillRect(canvasX, canvasY, canvasWidth, canvasHeight);
+                            });
+
+                            const scaleX = pageWidth / baseViewport.width;
+                            const scaleY = pageHeight / baseViewport.height;
+                            lines.forEach((line, index) => {
+                                const replacement = translatedLines[index] || '';
+                                if (!replacement) return;
+                                const fontHeight = Math.max(6, Math.min(14, line.height * scaleY));
+                                const rectX = Math.max(0, line.x * scaleX - 2);
+                                const rectRight = Math.min(pageWidth, line.right * scaleX + 2);
+                                const rectWidth = Math.max(8, rectRight - rectX);
+                                const rectHeight = Math.max(fontHeight + 5, line.height * scaleY + 4);
+                                const baselineY = line.baseline * scaleY;
+                                const rectY = Math.max(0, pageHeight - baselineY - rectHeight);
+                                const canvasRectX = Math.max(0, Math.floor(rectX / pageWidth * canvas.width));
+                                const canvasRectWidth = Math.min(
+                                    canvas.width - canvasRectX,
+                                    Math.ceil(rectWidth / pageWidth * canvas.width)
+                                );
+                                const canvasRectY = Math.max(
+                                    0,
+                                    canvas.height - Math.ceil((rectY + rectHeight) / pageHeight * canvas.height)
+                                );
+                                const canvasRectHeight = Math.max(
+                                    8,
+                                    Math.ceil(rectHeight / pageHeight * canvas.height)
+                                );
+
+                                let canvasFontSize = Math.max(8, Math.min(22, line.height * canvasScaleY));
+                                canvasContext.fillStyle = '#0F172A';
+                                canvasContext.textBaseline = 'top';
+                                let canvasLines = [];
+                                do {
+                                    canvasContext.font = `${canvasFontSize}px Arial, "Noto Sans", "Segoe UI", sans-serif`;
+                                    canvasLines = wrapCanvasText(replacement, canvasContext, canvasRectWidth);
+                                    if (canvasLines.length * canvasFontSize * 1.25 <= canvasRectHeight) break;
+                                    canvasFontSize -= 1;
+                                } while (canvasFontSize >= 8);
+
+                                const lineStep = canvasFontSize * 1.25;
+                                const textHeight = canvasLines.length * lineStep;
+                                let drawCanvasY = canvasRectY +
+                                    Math.max(0, (canvasRectHeight - textHeight) / 2);
+                                canvasLines.forEach(canvasLine => {
+                                    canvasContext.fillText(
+                                        canvasLine,
+                                        canvasRectX,
+                                        drawCanvasY,
+                                        canvasRectWidth
+                                    );
+                                    drawCanvasY += lineStep;
+                                });
+                            });
+
+                            const jpegBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+                            if (!jpegBlob) throw new Error('Could not prepare the original PDF page image.');
+                            const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
+                            const embeddedPageImage = await outputPdf.embedJpg(jpegBytes);
+                            const outputPage = outputPdf.addPage([pageWidth, pageHeight]);
+                            outputPage.drawImage(embeddedPageImage, {
+                                x: 0,
+                                y: 0,
+                                width: pageWidth,
+                                height: pageHeight
+                            });
+                        }
+
+                        const bytes = await outputPdf.save();
+                        const blob = new Blob([bytes], { type: 'application/pdf' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = `${currentFileName}-sv.pdf`;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        await openPdfPreview(blob, `${currentFileName}-sv.pdf`);
+                        showToast('Downloaded layout-preserving .pdf');
+                        return;
+                    } catch (layoutError) {
+                        console.warn('Layout-preserving PDF export fallback:', layoutError);
+                        showAlert(
+                            'PDF Layout Export Failed',
+                            layoutError instanceof Error
+                                ? layoutError.message
+                                : 'The original PDF could not be modified. Check that it is unlocked and text-based.',
+                            'error'
+                        );
+                        return;
+                    }
+                }
+
                 const doc = new jsPDF({ unit: 'pt', format: 'a4' });
                 doc.setFont('helvetica', 'normal');
                 doc.setFontSize(11);
@@ -737,11 +1651,23 @@ In the upcoming quarter, we will publish updated supplier guidelines emphasizing
                     y += lineHeight;
                 }
 
-                doc.save(`${currentFileName}-sv.pdf`);
+                const pdfFileName = `${currentFileName}-sv.pdf`;
+                const standardPdfBlob = doc.output('blob');
+                doc.save(pdfFileName);
+                await openPdfPreview(standardPdfBlob, pdfFileName);
                 showToast('Downloaded .pdf file');
             } catch (err) {
                 console.error('PDF export error:', err);
                 showAlert('PDF Export Failed', 'Could not generate the PDF file. Try downloading as .txt instead.');
+            } finally {
+                downloadPdfBtn.disabled = false;
+                downloadPdfBtn.classList.remove('opacity-60', 'cursor-wait');
+                if (pdfButtonText && pdfButtonText.nodeType === Node.TEXT_NODE) {
+                    pdfButtonText.textContent = ' .pdf';
+                }
+                if (!statusIndicator.textContent.startsWith('Error')) {
+                    statusIndicator.textContent = 'Ready';
+                }
             }
         });
     </script>
